@@ -1,0 +1,67 @@
+# Phim "Lo oi" - 1920x1080, 30 hinh/giay, 20 may song song roi tu ghep.
+# Kho can co: project.zip o thu muc goc va file nay o .github/workflows/render.yml
+name: render
+on: workflow_dispatch
+jobs:
+  dung:
+    name: dung phan ${{ matrix.i }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        i: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cai dat va giai nen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg libraqm0
+          python3 -m pip install -q --break-system-packages numpy pillow
+          test -f project.zip || { echo "Khong thay project.zip o thu muc goc cua kho"; exit 1; }
+          unzip -q project.zip -d p
+          for f in make.py vo.mp3 nen.ogg tu.json; do test -s "p/phim/$f" || { echo "Thieu p/phim/$f"; exit 1; }; done
+      - name: Dung hinh
+        run: |
+          cd p/phim
+          python3 make.py phan ${{ matrix.i }} 20
+          ls out/shot_*.ok | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phan-${{ matrix.i }}
+          path: p/phim/out/shot_*
+          if-no-files-found: error
+          retention-days: 2
+  ghep:
+    name: ghep phim
+    needs: dung
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cai dat va giai nen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg libraqm0
+          python3 -m pip install -q --break-system-packages numpy pillow
+          unzip -q project.zip -d p
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: phan-*
+          merge-multiple: true
+          path: p/phim/out
+      - name: Ghep hinh, giong, nhac va tieng dong (canh nao thieu se dung not)
+        run: |
+          cd p/phim
+          python3 make.py
+          mv out/final.mp4 out/lo-oi.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,duration -of default=nw=1 out/lo-oi.mp4
+          ls -lh out/lo-oi.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: video
+          path: p/phim/out/lo-oi.mp4
+          if-no-files-found: warn
